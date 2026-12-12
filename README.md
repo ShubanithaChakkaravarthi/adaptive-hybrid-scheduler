@@ -1,44 +1,57 @@
-ADAPTIVE REAL-TIME TASK SCHEDULER AND RESOURCE MANAGEMENT SIMULATOR
+# Adaptive Hybrid EDF-LLF Real-Time Scheduler
 
-Project Overview
+A simulator for real-time task scheduling and shared-resource management. It implements and compares three approaches on a single CPU core:
 
-This project develops a software-based simulator for real-time task scheduling and resource management. It implements and compares three scheduling approaches: Earliest Deadline First (EDF), Least Laxity First (LLF), and a proposed Adaptive Hybrid EDF–LLF (AHELF) algorithm.
+- **EDF** (Earliest Deadline First): runs the ready task with the earliest absolute deadline.
+- **LLF** (Least Laxity First): runs the ready task with the least remaining laxity.
+- **AHELF** (Adaptive Hybrid EDF-LLF): switches between EDF and LLF based on laxity conditions.
 
-The simulator demonstrates how real-time tasks are scheduled, how shared resources are managed, and how scheduling performance changes under different workloads.
+The scheduling engine is written in C. A Python (Tkinter) dashboard visualizes schedules and performance.
 
-Objectives
+## Features
 
-- Implement EDF and LLF scheduling algorithms.
-- Develop the proposed AHELF adaptive scheduling algorithm.
-- Simulate periodic real-time tasks on a single CPU core.
-- Demonstrate resource synchronization using mutexes and semaphores.
-- Simulate priority inversion and priority inheritance.
-- Compare scheduling performance using measurable metrics.
+- Periodic real-time task simulation on a single core
+- Mutex and semaphore resource synchronization
+- Priority inversion and priority inheritance simulation
+- Performance metrics: CPU utilization, response time, ready-queue waiting time, deadline misses, context switches, and adaptive mode switches
+- Saved results for comparing algorithms under different workloads
 
-Technologies Used
+## Project Structure
 
-- C: Scheduling and resource-management engine
-- Python: Graphical user interface
-- Tkinter: GUI development
-- Matplotlib: Scheduling visualizations and performance graphs
-- GCC: C compiler
-- Visual Studio Code: Development environment
+## Getting Started
 
-Scheduling Algorithms
+### Requirements
+- GCC (Linux, WSL, or MinGW on Windows)
+- Python 3.8+ with Matplotlib for the dashboard
 
-1. EDF – Earliest Deadline First: Selects the ready task with the earliest absolute deadline.
-2. LLF – Least Laxity First: Selects the ready task with the least remaining laxity.
-3. AHELF – Adaptive Hybrid EDF–LLF: Dynamically switches between EDF and LLF based on task laxity conditions.
+### Build and run the simulator
+```bash
+gcc src/*.c -Iinclude -o scheduler -lm
+./scheduler
+```
 
-Performance Metrics
+### Run the dashboard
+```bash
+pip install matplotlib
+python gui/dashboard.py
+```
 
-- CPU utilization
-- Average response time
-- Ready-queue waiting time
-- Deadline misses
-- Context switches
-- Adaptive mode switches
+### Browser simulator
+Open `web/index.html` in any modern browser.
 
-Project Status
+## Results
 
-Development in progress.
+Results from the experiments are stored in `results/`:
+- `metrics.csv`: summary metrics per algorithm
+- `schedule_EDF.csv`, `schedule_LLF.csv`, `schedule_AHELF.csv`: task execution timelines
+- `initial_algorithm_comparison.txt`, `workload_4_preemption.txt`: comparison notes
+
+## Limitations
+
+- This is a simulation. A general-purpose OS like Linux does not guarantee hard real-time behavior.
+- Results depend on the workloads defined in the simulator.
+
+## Author
+
+**Shubanitha Chakkaravarthi**: Electronics and Communication Engineering student
+[GitHub](https://github.com/ShubanithaChakkaravarthi) · [LinkedIn](https://linkedin.com/in/shubanitha-chakkaravarthi-46540b338)
