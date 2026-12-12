@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Real-Time Task Scheduler Simulator (EDF / LLF)</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,Segoe UI,Arial,sans-serif;margin:0;background:#f4f5f7;color:#1d2330}
+header{background:#1d3557;color:#fff;padding:14px 20px}
+header h1{margin:0;font-size:20px}
+header p{margin:4px 0 0;font-size:12px;opacity:.85}
+main{display:grid;grid-template-columns:minmax(320px,400px) 1fr;gap:16px;padding:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:#fff;border-radius:8px;padding:14px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:16px}
+.card h2{font-size:15px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:3px;text-align:left}
+input,select{padding:4px;font-size:13px;max-width:100%}
+td input{width:100%}
+button{padding:6px 10px;margin:2px;border:0;border-radius:5px;background:#457b9d;color:#fff;cursor:pointer;font-size:13px}
+button.sec{background:#6c757d}
+button.del{background:#c1121f;padding:4px 8px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px}
+.gantt{overflow-x:auto;border:1px solid #dde;padding:4px}
+.gr{display:flex;align-items:center;height:26px}
+.gl{width:60px;font-size:12px;flex:none;padding-left:4px}
+.gc{width:22px;height:22px;margin-right:2px;border-radius:3px;font-size:10px;font-weight:bold;flex:none;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#fff;border:1px solid #eee}
+.future{background:#f5f6f8}
+.idle{background:#e0e3e8;color:#666}
+.miss{outline:2px solid #c1121f;outline-offset:-2px}
+.sel{box-shadow:0 0 0 2px #000 inset}
+.tick{width:24px;font-size:10px;text-align:center;flex:none;color:#666}
+.log{max-height:220px;overflow:auto;font-family:monospace;font-size:12px;background:#fafafa;padding:6px;line-height:1.5}
+.meta{font-size:12px;color:#555}
+.warn{color:#c1121f;font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Real-Time Task Scheduler &amp; Resource Manager Simulator</h1>
+  <p>Browser-only simulation of EDF and LLF on a virtual clock. All results are simulated, not measured on hardware.</p>
+</header>
+<main>
+<div>
+  <div class="card">
+    <h2>Tasks</h2>
+    <div class="meta">r = release, C = execution time, D = relative deadline, P = period (0 = one-shot). Integer virtual time units.</div>
+    <div id="tasks"></div>
+    <button onclick="addTask()">+ Add task</button>
+    <div id="util" class="meta" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h2>Settings &amp; scenarios</h2>
+    <div class="row">
+      <label>Algorithm
+        <select id="algo" onchange="setAlgo(this.value)"><option>EDF</option><option>LLF</option></select>
+      </label>
+      <label>Horizon
+        <input id="H" type="number" value="24" min="1" max="1000" style="width:80px" onchange="setH(this.value)">
+      </label>
+    </div>
+    <div class="row">
+      <label>Speed
+        <select id="speed"><option value="900">Slow</option><option value="400" selected>Normal</option><option value="120">Fast</option></select>
+      </label>
+    </div>
+    <div class="row">
+      <select id="preset">
+        <option value="basic">Basic EDF/LLF</option>
+        <option value="miss">Deadline misses (overload)</option>
+        <option value="preempt">Preemption</option>
+        <option value="idle">CPU idle periods</option>
+      </select>
+      <button class="sec" onclick="loadPreset()">Load scenario</button>
+      <button class="primary" onclick="randomWorkload()">🎲 Random workload</button>
+      <label class="meta"><input type="checkbox" id="auto" checked style="width:auto"> Auto-repeat</label>
+    </div>
+    <div id="errs" class="warn"></div>
+  </div>
+</div>
+<div>
+  <div class="card">
+    <h2>Simulation control</h2>
+    <div class="row">
+      <button id="runBtn" onclick="toggleRun()">Run</button>
+      <button class="sec" onclick="stepOnce()">Step</button>
+      <button class="sec" onclick="runEnd()">Run to end</button>
+      <button class="sec" onclick="reset()">Reset</button>
+    </div>
+    <div id="status" class="meta"></div>
+  </div>
+  <div class="card">
+    <h2>Gantt chart</h2>
+    <div class="meta">Coloured = running · ● = release · red outline = missed deadline · grey = idle · click a cell to inspect</div>
+    <div id="gantt" class="gantt" style="margin-top:6px"></div>
+  </div>
+  <div class="card"><h2>Scheduling decision inspector</h2><div id="insp"></div></div>
+  <div class="card"><h2>Metrics (full horizon)</h2><div id="metrics"></div></div>
+  <div class="card">
+    <h2>EDF vs LLF comparison</h2>
+    <button onclick="compare()">Compare on current workload</button>
+    <div id="cmp"></div>
+  </div>
+  <div class="card"><h2>Event log (up to current time)</h2><div id="log" class="log"></div></div>
+</div>
+</main>
+
+<script>
+// ---------- Scenarios ----------
+const PRESETS = {
+  basic:   {H:24, algo:'EDF', tasks:[{name:'T1',r:0,c:1,d:4,p:4},{name:'T2',r:0,c:2,d:6,p:6},{name:'T3',r:0,c:3,d:12,p:12}]},
+  miss:    {H:24, algo:'EDF', tasks:[{name:'A',r:0,c:3,d:4,p:4},{name:'B',r:0,c:3,d:5,p:5}]},
+  preempt: {H:20, algo:'EDF', tasks:[{name:'Long',r:0,c:5,d:12,p:0},{name:'Short',r:1,c:1,d:3,p:3}]},
+  idle:    {H:20, algo:'EDF', tasks:[{name:'Sparse',r:0,c:1,d:3,p:8},{name:'Late',r:5,c:2,d:8,p:0}]}
+};
+const PAL = ['#e63946','#2a9d8f','#e09f3e','#457b9d','#9b5de5','#f4a261','#06a77d','#8d5524'];
+
+// ---------- State ----------
+let tasks = clone(PRESETS.basic.tasks);
+let H = 24, algo = 'EDF';
+let sim = null, dirty = true, cur = 0, timer = null, selT = null;
+
+const $ = id => document.getElementById(id);
+const clone = x => JSON.parse(JSON.stringify(x));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- Validation ----------
+function validate(){
+  const errs = [], out = [];
+  tasks.forEach((t, i) => {
+    const n = String(t.name).trim();
+    const v = {name: n || ('T' + (i + 1))};
+    if (!n) errs.push('Task ' + (i + 1) + ': name required');
+    for (const f of ['r','c','d','p']) {
+      const x = Number(t[f]);
+      if (t[f] === '' || !Number.isInteger(x)) errs.push(v.name + ': ' + f + ' must be an integer');
+      v[f] = x;
+    }
+    if (v.r < 0) errs.push(v.name + ': release must be >= 0');
+    if (v.c < 1) errs.push(v.name + ': execution time must be >= 1');
+    if (v.d < 1) errs.push(v.name + ': deadline must be >= 1');
+    if (v.p < 0) errs.push(v.name + ': period must be >= 0 (0 = one-shot)');
+    out.push(v);
+  });
+  if (!tasks.length) errs.push('Add at least one task');
+  const h = Number(H);
+  if (!Number.isInteger(h) || h < 1 || h > 1000) errs.push('Horizon must be an integer from 1 to 1000');
+  return {ok: !errs.length, errs, P: out, H: h};
+}
+
+// ---------- Simulation engine (virtual clock, one tick per decision point) ----------
+function simulate(P, algo, H){
+  const jobs = [];
+  const mk = (ti, k, rel) => {
+    const tk = P[ti];
+    jobs.push({id: jobs.length, task: ti, name: tk.name, label: tk.name + '#' + (k + 1),
+      release: rel, deadline: rel + tk.d, c: tk.c, rem: tk.c, finish: null, missed: false});
+  };
+  P.forEach((tk, ti) => {
+    if (tk.p > 0) { for (let t = tk.r, k = 0; t < H; t += tk.p, k++) mk(ti, k, t); }
+    else if (tk.r < H) mk(ti, 0, tk.r);
+  });
+
+  const cmp = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+  const timeline = [], decisions = [], events = [];
+  const missSet = new Set(), relSet = new Set();
+  let prev = null, preempt = 0, misses = 0;
+
+  for (let t = 0; t < H; t++) {
+    jobs.forEach(j => {
+      if (j.release === t) {
+        relSet.add(t + ':' + j.task);
+        events.push({t, text: 'release ' + j.label + ' (deadline ' + j.deadline + ', C=' + j.c + ')'});
+      }
+    });
+    jobs.forEach(j => {
+      if (!j.missed && j.rem > 0 && j.deadline <= t) {
+        j.missed = true; misses++; missSet.add(t + ':' + j.task);
+        events.push({t, text: 'DEADLINE MISS ' + j.label + ': ' + j.rem + ' unit(s) unfinished'});
+      }
+    });
+
+    const ready = jobs.filter(j => j.release <= t && j.rem > 0);
+    if (!ready.length) {
+      if (t === 0 || timeline[t - 1]) events.push({t, text: 'CPU idle'});
+      timeline.push(null);
+      decisions.push({t, chosen: null, cands: [], reason: 'No ready job: CPU idle'});
+      prev = null;
+      continue;
+    }
+
+    const lax = j => j.deadline - t - j.rem;
+    const key = j => algo === 'EDF'
+      ? [j.deadline, j.release, j.task, j.id]
+      : [lax(j), j.deadline, j.task, j.id];
+    ready.sort((a, b) => cmp(key(a), key(b)));
+    const ch = ready[0];
+    const cands = ready.map(j => ({label: j.label, deadline: j.deadline, rem: j.rem, laxity: lax(j)}));
+    const reason = algo === 'EDF'
+      ? ch.label + ' has the earliest deadline (' + ch.deadline + ') among ' + ready.length + ' ready job(s)'
+      : ch.label + ' has the least laxity (' + lax(ch) + ' = ' + ch.deadline + ' − ' + t + ' − ' + ch.rem + ') among ' + ready.length + ' ready job(s)';
+
+    if (prev && prev !== ch && prev.rem > 0) {
+      preempt++;
+      events.push({t, text: 'PREEMPT ' + prev.label + ' by ' + ch.label + ': ' + reason});
+    } else if (prev !== ch) {
+      events.push({t, text: 'dispatch ' + ch.label + ': ' + reason});
+    }
+
+    ch.rem--;
+    timeline.push({ti: ch.task, label: ch.label});
+    if (ch.rem === 0) {
+      ch.finish = t + 1;
+      events.push({t, text: 'COMPLETE ' + ch.label + ' at t=' + (t + 1) + ' (response ' + (ch.finish - ch.release) + ')'});
+    }
+    decisions.push({t, chosen: ch.label, cands, reason});
+    prev = ch;
+  }
+
+  jobs.forEach(j => {
+    if (!j.missed && j.rem > 0 && j.deadline <= H) {
+      j.missed = true; misses++;
+      events.push({t: H - 1, text: 'DEADLINE MISS ' + j.label + ' (unfinished at end of horizon)'});
+    }
+  });
+
+  return {H, names: P.map(p => p.name), timeline, decisions, events, jobs, misses, preempt, missSet, relSet};
+}
+
+function metrics(s){
+  const rel = s.jobs.length;
+  const done = s.jobs.filter(j => j.finish != null);
+  const ontime = done.filter(j => j.finish <= j.deadline).length;
+  const resp = done.map(j => j.finish - j.release);
+  const avg = a => a.length ? (a.reduce((x, y) => x + y, 0) / a.length).toFixed(2) : '—';
+  const busy = s.timeline.filter(x => x).length;
+  return [
+    ['Jobs released (within horizon)', rel],
+    ['Jobs completed', done.length],
+    ['Completed on time', ontime],
+    ['Missed deadlines', s.misses],
+    ['Deadline success rate', rel ? (100 * ontime / rel).toFixed(1) + '%' : '—'],
+    ['Avg response time', avg(resp)],
+    ['Avg waiting time', avg(done.map((j, i) => resp[i] - j.c))],
+    ['Simulated CPU utilization', (100 * busy / s.H).toFixed(1) + '%'],
+    ['Preemptions', s.preempt],
+    ['Scheduling decisions', s.decisions.filter(d => d.chosen).length]
+  ];
+}
+
+// ---------- Control flow ----------
+function ensureSim(){
+  if (sim && !dirty) return true;
+  const v = validate();
+  if (!v.ok) { sim = null; showErrors(v.errs); return false; }
+  sim = simulate(v.P, algo, v.H);
+  H = v.H; dirty = false; cur = 0; selT = null;
+  showErrors([]);
+  return true;
+}
+function changed(){ pause(); dirty = true; cur = 0; selT = null; renderAll(); }
+function play(){
+  if (!ensureSim() || cur >= sim.H || timer) return;
+  timer = setInterval(() => { if (!stepOnce()) pause(); }, Number($('speed').value));
+  updateRunBtn();
+}
+function pause(){ clearInterval(timer); timer = null; updateRunBtn(); }
+function toggleRun(){ timer ? pause() : play(); }
+function stepOnce(){
+  if (!ensureSim()) { pause(); return false; }
+  if (cur >= sim.H) {
+    pause(); renderAll();
+    if ($('auto').checked) setTimeout(() => { dirty = true; cur = 0; selT = null; play(); }, 2000);
+    return false;
+  }
+  cur++; renderAll(); return true;
+}
+function runEnd(){ if (!ensureSim()) return; pause(); cur = sim.H; renderAll(); }
+function reset(){ pause(); dirty = true; cur = 0; selT = null; renderAll(); }
+function selectT(t){ selT = t; renderAll(); }
+function setAlgo(v){ algo = v; changed(); }
+function setH(v){ H = Number(v); changed(); }
+
+// ---------- Task editor ----------
+function renderTasks(){
+  let h = '<table><tr><th>Name</th><th>r</th><th>C</th><th>D</th><th>P</th><th></th></tr>';
+  tasks.forEach((t, i) => {
+    h += '<tr>' + ['name','r','c','d','p'].map(f =>
+      '<td><input value="' + esc(t[f]) + '" oninput="edit(' + i + ',\'' + f + '\',this.value)"></td>').join('') +
+      '<td><button class="del" onclick="delTask(' + i + ')">×</button></td></tr>';
+  });
+  $('tasks').innerHTML = h + '</table>';
+}
+function edit(i, f, v){ tasks[i][f] = v; changed(); }
+function addTask(){ tasks.push({name: 'T' + (tasks.length + 1), r: 0, c: 1, d: 5, p: 5}); renderTasks(); changed(); }
+function delTask(i){ tasks.splice(i, 1); renderTasks(); changed(); }
+function loadPreset(){
+  const p = PRESETS[$('preset').value];
+  tasks = clone(p.tasks); H = p.H; algo = p.algo;
+  $('algo').value = algo; $('H').value = H;
+  renderTasks(); changed();
+}
+
+// ---------- Rendering ----------
+function renderAll(){
+  ensureSim();
+  updateUtil();
+  $('status').textContent = sim
+    ? 'Virtual time t = ' + cur + ' / ' + sim.H + ' · ' + algo + (cur >= sim.H ? ' · complete' : '')
+    : 'Fix the errors above to simulate';
+  renderGantt(); renderInspector(); renderMetrics(); renderLog(); updateRunBtn();
+}
+function updateRunBtn(){
+  $('runBtn').textContent = timer ? 'Pause' : (sim && cur > 0 && cur < sim.H ? 'Resume' : 'Run');
+}
+function updateUtil(){
+  let U = 0;
+  tasks.forEach(t => { const c = Number(t.c), p = Number(t.p); if (p > 0 && c > 0) U += c / p; });
+  $('util').innerHTML = 'Periodic utilization Σ C/P = ' + U.toFixed(3) +
+    (U > 1 ? ' <span class="warn">— overloaded: deadline misses are likely</span>' : '');
+}
+function showErrors(e){ $('errs').innerHTML = e.map(esc).join('<br>'); }
+
+function renderGantt(){
+  const el = $('gantt');
+  if (!sim) { el.innerHTML = ''; return; }
+  const N = sim.H, tl = sim.timeline;
+  let h = '<div class="gr"><div class="gl"></div>';
+  for (let t = 0; t < N; t++) h += '<div class="tick">' + t + '</div>';
+  h += '</div>';
+  sim.names.forEach((nm, ti) => {
+    h += '<div class="gr"><div class="gl">' + esc(nm) + '</div>';
+    for (let t = 0; t < N; t++) {
+      const key = t + ':' + ti, done = t < cur;
+      const run = done && tl[t] && tl[t].ti === ti;
+      const cls = ['gc', done ? '' : 'future', t === selT ? 'sel' : '', sim.missSet.has(key) ? 'miss' : ''].join(' ');
+      const bg = run ? 'background:' + PAL[ti % PAL.length] + ';color:#fff;border-color:transparent' : '';
+      const txt = run ? esc(tl[t].label.slice(0, 4)) : (sim.relSet.has(key) ? '●' : '');
+      h += '<div class="' + cls + '" style="' + bg + '" onclick="selectT(' + t + ')" title="t=' + t + '">' + txt + '</div>';
+    }
+    h += '</div>';
+  });
+  h += '<div class="gr"><div class="gl">CPU</div>';
+  for (let t = 0; t < N; t++) {
+    const done = t < cur, idle = done && !tl[t];
+    const cls = ['gc', idle ? 'idle' : (done ? '' : 'future'), t === selT ? 'sel' : ''].join(' ');
+    const bg = done && tl[t] ? 'background:' + PAL[tl[t].ti % PAL.length] + ';color:#fff;border-color:transparent' : '';
+    const txt = idle ? '∅' : (done && tl[t] ? esc(tl[t].label.slice(0, 4)) : '');
+    h += '<div class="' + cls + '" style="' + bg + '" onclick="selectT(' + t + ')" title="t=' + t + '">' + txt + '</div>';
+  }
+  el.innerHTML = h + '</div>';
+}
+
+function renderInspector(){
+  const el = $('insp');
+  const t = selT != null ? selT : cur - 1;
+  if (!sim || t < 0 || t >= cur) {
+    el.innerHTML = '<span class="meta">Step or run the simulation, then click a timeline cell to inspect that scheduling decision.</span>';
+    return;
+  }
+  const d = sim.decisions[t];
+  let h = '<div><b>t = ' + t + '</b> · ' + algo + ' · ' + (d.chosen ? 'running ' + esc(d.chosen) : 'CPU idle') + '</div>' +
+          '<div class="meta" style="margin:6px 0">' + esc(d.reason) + '</div>';
+  if (d.cands.length) {
+    h += '<table><tr><th>Ready job</th><th>Deadline</th><th>Remaining</th><th>Laxity</th></tr>';
+    d.cands.forEach(c => {
+      h += '<tr><td>' + esc(c.label) + (c.label === d.chosen ? ' ◀' : '') + '</td><td>' + c.deadline +
+           '</td><td>' + c.rem + '</td><td>' + c.laxity + '</td></tr>';
+    });
+    h += '</table><div class="meta">Values at the start of this tick. Laxity = D − t − remaining.</div>';
+  }
+  el.innerHTML = h;
+}
+
+function renderMetrics(){
+  $('metrics').innerHTML = sim
+    ? '<table>' + metrics(sim).map(([k, v]) => '<tr><td>' + k + '</td><td><b>' + v + '</b></td></tr>').join('') +
+      '</table><div class="meta">Simulation results in virtual time units, not hardware measurements.</div>'
+    : '';
+}
+
+function renderLog(){
+  $('log').innerHTML = sim
+    ? (sim.events.filter(e => e.t < cur).map(e => 't=' + e.t + ' · ' + esc(e.text)).join('<br>') ||
+       '<span class="meta">No events yet</span>')
+    : '';
+}
+
+function compare(){
+  const v = validate();
+  if (!v.ok) { showErrors(v.errs); return; }
+  const a = metrics(simulate(v.P, 'EDF', v.H));
+  const b = metrics(simulate(v.P, 'LLF', v.H));
+  $('cmp').innerHTML = '<table><tr><th>Metric</th><th>EDF</th><th>LLF</th></tr>' +
+    a.map((r, i) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td><td>' + b[i][1] + '</td></tr>').join('') +
+    '</table><div class="meta">Same workload and horizon for both algorithms.</div>';
+}
+
+// ---------- Automatic stimulation ----------
+function randomWorkload(){
+  const n = 3 + Math.floor(Math.random() * 3), periods = [4, 5, 6, 8, 10, 12, 15, 20];
+  tasks = Array.from({length: n}, (_, i) => {
+    const p = periods[Math.floor(Math.random() * periods.length)];
+    const c = 1 + Math.floor(Math.random() * Math.max(1, Math.floor(p / n)));
+    return {name: 'T' + (i + 1), r: 0, c, d: p, p};
+  });
+  H = 40; $('H').value = H;
+  renderTasks(); changed(); play();
+}
+
+// ---------- Init: start the simulation automatically ----------
+renderTasks();
+renderAll();
+play();
+</script>
+</body>
+</html>
