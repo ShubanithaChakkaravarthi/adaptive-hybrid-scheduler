@@ -1,0 +1,138 @@
+========== EDF ALGORITHM ==========
+
+===== SIMULATION STARTED =====
+Time 0: Executing Task 1
+Time 1: Executing Task 1
+Time 2: Executing Task 2
+Time 3: Executing Task 2
+Task 2 completed at time 4
+Time 4: Executing Task 3
+Task 3 completed at time 5
+Time 5: Executing Task 1
+Time 6: Executing Task 1
+Time 7: Executing Task 1
+Time 8: Executing Task 1
+Task 1 completed at time 9
+
+===== SIMULATION RESULTS =====
+
+Task 1:
+Completion Time = 9
+Response Time = 0
+Waiting Time = 3
+Deadline = MET
+
+Task 2:
+Completion Time = 4
+Response Time = 0
+Waiting Time = 0
+Deadline = MET
+
+Task 3:
+Completion Time = 5
+Response Time = 1
+Waiting Time = 1
+Deadline = MET
+
+CPU Utilization = 100.00%
+Context Switches = 3
+
+===== SIMULATION FINISHED =====
+
+========== LLF ALGORITHM ==========
+
+===== SIMULATION STARTED =====
+Time 0: Executing Task 1
+Time 1: Executing Task 1
+Time 2: Executing Task 2
+Time 3: Executing Task 2
+Task 2 completed at time 4
+Time 4: Executing Task 3
+Task 3 completed at time 5
+Time 5: Executing Task 1
+Time 6: Executing Task 1
+Time 7: Executing Task 1
+Time 8: Executing Task 1
+Task 1 completed at time 9
+
+===== SIMULATION RESULTS =====
+
+Task 1:
+Completion Time = 9
+Response Time = 0
+Waiting Time = 3
+Deadline = MET
+
+Task 2:
+Completion Time = 4
+Response Time = 0
+Waiting Time = 0
+Deadline = MET
+
+Task 3:
+Completion Time = 5
+Response Time = 1
+Waiting Time = 1
+Deadline = MET
+
+CPU Utilization = 100.00%
+Context Switches = 3
+
+===== SIMULATION FINISHED =====
+
+========== AHELF ALGORITHM ==========
+
+===== SIMULATION STARTED =====
+Time 0: Executing Task 1
+Time 1: Executing Task 1
+Time 2: MODE SWITCH: EDF -> LLF (Min NLR = 0.50)
+Time 2: Executing Task 2
+Time 3: MODE SWITCH: LLF -> EDF (Min NLR = 1.00)
+Time 3: Executing Task 2
+Task 2 completed at time 4
+Time 4: Executing Task 3
+Task 3 completed at time 5
+Time 5: Executing Task 1
+Time 6: Executing Task 1
+Time 7: Executing Task 1
+Time 8: Executing Task 1
+Task 1 completed at time 9
+
+===== SIMULATION RESULTS =====
+
+Task 1:
+Completion Time = 9
+Response Time = 0
+Waiting Time = 3
+Deadline = MET
+
+Task 2:
+Completion Time = 4
+Response Time = 0
+Waiting Time = 0
+Deadline = MET
+
+Task 3:
+Completion Time = 5
+Response Time = 1
+Waiting Time = 1
+Deadline = MET
+
+CPU Utilization = 100.00%
+Context Switches = 3
+AHELF Mode Switches = 2
+
+===== SIMULATION FINISHED =====
+
+
+========== PERFORMANCE COMPARISON ==========
+
+Metric                 EDF       LLF       AHELF
+Avg Response Time      0.33      0.33      0.33
+Avg Waiting Time       1.33      1.33      1.33
+CPU Utilization        100.00%    100.00%    100.00%
+Context Switches       3         3         3
+Deadline Misses        0         0         0
+AHELF Mode Switches    -         -         2
+
+============================================

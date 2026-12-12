@@ -1,0 +1,58 @@
+INITIAL ALGORITHM COMPARISON
+
+Project: Adaptive Real-Time Task Scheduler and Resource Management Simulator
+
+TEST WORKLOAD
+
+Task 1: Release Time = 0, Execution Time = 3, Deadline = 7
+Task 2: Release Time = 0, Execution Time = 2, Deadline = 5
+Task 3: Release Time = 1, Execution Time = 1, Deadline = 4
+
+1. EDF RESULTS
+
+---
+
+Execution Order: T2 -> T3 -> T2 -> T1 -> T1 -> T1
+
+Completion Times:
+T1 = 6
+T2 = 3
+T3 = 2
+
+Deadline Misses: 0
+
+2. LLF RESULTS
+
+---
+
+Execution Order: T2 -> T3 -> T1 -> T2 -> T1 -> T1
+
+Completion Times:
+T1 = 6
+T2 = 4
+T3 = 2
+
+Deadline Misses: 0
+
+3. AHELF RESULTS
+
+---
+
+Execution Order: T2 -> T3 -> T2 -> T1 -> T1 -> T1
+
+Completion Times:
+T1 = 6
+T2 = 3
+T3 = 2
+
+Deadline Misses: 0
+
+INITIAL OBSERVATION
+
+All three algorithms completed the workload without missing deadlines.
+
+AHELF remained in EDF mode because the minimum NLR did not reach the LLF switching threshold of 0.5.
+
+Further experiments are required to evaluate adaptive mode switching and compare scheduling performance under different workloads.
+
+========================================

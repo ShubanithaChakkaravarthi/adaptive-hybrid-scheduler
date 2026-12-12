@@ -1,0 +1,4 @@
+Algorithm,Completed Jobs,Unfinished Jobs,Average Response Time,Average Waiting Time,CPU Utilization,Context Switches,Mode Switches,Deadline Misses,Blocked Time,Deadlock
+EDF,3,0,0.67,0.67,37.50,3,0,0,2,NO
+LLF,3,0,0.67,0.67,37.50,3,0,0,2,NO
+AHELF,3,0,0.67,0.67,37.50,3,2,0,2,NO
